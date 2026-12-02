@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MC Server Manager</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0e1411;
+      --panel: #1a2320;
+      --ink: #e7f0ea;
+      --muted: #8fa399;
+      --line: #2a3831;
+      --accent: #3dba7a;
+      --danger: #e05a4f;
+      --warn: #d4a017;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans TC", sans-serif;
+      background: #0e1411;
+      color: var(--ink);
+    }
+    button, input { font: inherit; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #06140c;
+      font-weight: 700;
+      padding: 0.55rem 0.9rem;
+      cursor: pointer;
+    }
+    button.secondary { background: #24302a; color: var(--ink); }
+    button.danger { background: var(--danger); color: white; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #121a16;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 0.65rem 0.75rem;
+    }
+    header, main { width: min(1100px, calc(100% - 1.5rem)); margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 0;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .muted { color: var(--muted); margin: 0.2rem 0 0; font-size: 0.85rem; }
+    .login {
+      max-width: 420px;
+      margin: 8vh auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 1.25rem;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 0.75rem; }
+    .card, .detail {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 0.9rem;
+    }
+    .card { text-align: left; width: 100%; color: inherit; background: var(--panel); }
+    .card.active { border-color: rgba(61, 186, 122, 0.55); }
+    .row { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+    .badge { font-size: 0.75rem; border-radius: 999px; padding: 0.15rem 0.5rem; background: #24302a; color: var(--muted); }
+    .badge.on { background: rgba(61, 186, 122, 0.18); color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.5rem; margin: 0.75rem 0; }
+    .stat { background: #121a16; border-radius: 10px; padding: 0.65rem 0.75rem; }
+    .stat b { display: block; font-size: 1.05rem; margin-top: 0.2rem; }
+    .console {
+      height: min(48vh, 420px);
+      overflow: auto;
+      background: #0a100d;
+      border-radius: 10px;
+      padding: 0.75rem;
+      font-family: Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .err { color: #ffb0a6; }
+    .sys { color: #8fd9b0; }
+    .toolbar { display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.7rem; }
+    .toolbar input { flex: 1; min-width: 140px; }
+    .error { color: var(--danger); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <section id="login" class="login">
+    <h1>遠端控制</h1>
+    <p class="muted">輸入這台電腦上伺服器管理器設定的密碼。</p>
+    <form id="login-form">
+      <p><input id="password" type="password" autocomplete="current-password" placeholder="密碼" required /></p>
+      <button type="submit">登入</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </section>
+
+  <div id="app" class="hidden">
+    <header>
+      <div>
+        <h1>伺服器</h1>
+        <p class="muted">遠端網頁控制</p>
+      </div>
+      <button type="button" class="secondary" id="logout">登出</button>
+    </header>
+    <main>
+      <div id="list" class="grid"></div>
+      <section id="detail" class="detail hidden" style="margin-top: 0.8rem">
+        <div class="row">
+          <div>
+            <h2 id="d-name" style="margin: 0"></h2>
+            <p id="d-meta" class="muted"></p>
+          </div>
+          <button type="button" id="d-toggle">啟動</button>
+        </div>
+        <div class="stats">
+          <div class="stat">記憶體<b id="s-mem">—</b></div>
+          <div class="stat">TPS<b id="s-tps">—</b></div>
+          <div class="stat">Tick<b id="s-mspt">—</b></div>
+          <div class="stat">玩家<b id="s-players">—</b></div>
+        </div>
+        <div id="player-names" class="muted"></div>
+        <div id="console" class="console"></div>
+        <form id="cmd-form" class="toolbar">
+          <input id="cmd" placeholder="指令（例如 list）" autocomplete="off" />
+          <button type="submit">送出</button>
+        </form>
+        <p id="detail-error" class="error"></p>
+      </section>
+    </main>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let instances = [];
+    let selected = null;
+    let logAfter = 0;
+    let pollTimer = 0;
+
+    async function api(path, options) {
+      const res = await fetch(path, { credentials: "same-origin", ...options });
+      if (res.status === 401) {
+        showLogin();
+        throw new Error("unauthorized");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      return data;
+    }
+
+    function showLogin() {
+      $("login").classList.remove("hidden");
+      $("app").classList.add("hidden");
+      clearInterval(pollTimer);
+    }
+
+    function showApp() {
+      $("login").classList.add("hidden");
+      $("app").classList.remove("hidden");
+    }
+
+    function renderList() {
+      $("list").innerHTML = instances.map((inst) => `
+        <button type="button" class="card ${selected === inst.id ? "active" : ""}" data-id="${inst.id}">
+          <div class="row">
+            <strong>${escapeHtml(inst.name)}</strong>
+            <span class="badge ${inst.running ? "on" : ""}">${inst.running ? "執行中" : "已停止"}</span>
+          </div>
+          <p class="muted">${escapeHtml(inst.serverType)} · ${escapeHtml(inst.version)} · ${inst.memoryMb} MB</p>
+        </button>
+      `).join("");
+      $("list").querySelectorAll(".card").forEach((btn) => {
+        btn.onclick = () => openInstance(btn.dataset.id);
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+    }
+
+    async function refreshInstances() {
+      instances = await api("/api/instances");
+      renderList();
+      const current = instances.find((inst) => inst.id === selected);
+      if (current) updateToggle(current);
+    }
+
+    function updateToggle(inst) {
+      const btn = $("d-toggle");
+      btn.textContent = inst.running ? "停止" : "啟動";
+      btn.className = inst.running ? "danger" : "";
+      btn.disabled = !inst.installed;
+    }
+
+    async function openInstance(id) {
+      selected = id;
+      logAfter = 0;
+      $("console").textContent = "";
+      $("detail").classList.remove("hidden");
+      $("detail-error").textContent = "";
+      const inst = instances.find((item) => item.id === id);
+      if (!inst) return;
+      $("d-name").textContent = inst.name;
+      $("d-meta").textContent = `${inst.serverType} · ${inst.version}`;
+      updateToggle(inst);
+      renderList();
+      await refreshDetail();
+    }
+
+    async function refreshDetail() {
+      if (!selected) return;
+      const [stats, logs] = await Promise.all([
+        api(`/api/instances/${selected}/stats`),
+        api(`/api/instances/${selected}/logs?after=${logAfter}`),
+      ]);
+      $("s-mem").textContent = stats.running ? `${stats.memoryUsedMb} / ${stats.memoryLimitMb} MB` : "—";
+      $("s-tps").textContent = stats.tps1m == null ? "—" : Number(stats.tps1m).toFixed(1);
+      $("s-mspt").textContent = stats.msptAvg == null ? "—" : `${Number(stats.msptAvg).toFixed(1)} ms`;
+      $("s-players").textContent = stats.running
+        ? `${stats.playerCount} / ${stats.maxPlayers ?? "?"}`
+        : "—";
+      $("player-names").textContent = (stats.players || []).join("  ");
+      if (logs.lines.length) {
+        const box = $("console");
+        const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+        for (const line of logs.lines) {
+          const div = document.createElement("div");
+          div.className = line.stream === "stderr" ? "err" : line.stream === "system" ? "sys" : "";
+          div.textContent = line.line;
+          box.appendChild(div);
+          logAfter = line.id;
+        }
+        if (atBottom) box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    $("login-form").onsubmit = async (event) => {
+      event.preventDefault();
+      $("login-error").textContent = "";
+      try {
+        await api("/api/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ password: $("password").value }),
+        });
+        $("password").value = "";
+        showApp();
+        await refreshInstances();
+      } catch (err) {
+        if (String(err.message) !== "unauthorized") $("login-error").textContent = String(err.message || err);
+      }
+    };
+
+    $("logout").onclick = async () => {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+      selected = null;
+      showLogin();
+    };
+
+    $("d-toggle").onclick = async () => {
+      const inst = instances.find((item) => item.id === selected);
+      if (!inst) return;
+      $("detail-error").textContent = "";
+      try {
+        await api(`/api/instances/${selected}/${inst.running ? "stop" : "start"}`, { method: "POST" });
+        await refreshInstances();
+      } catch (err) {
+        $("detail-error").textContent = String(err.message || err);
+      }
+    };
+
+    $("cmd-form").onsubmit = async (event) => {
+      event.preventDefault();
+      const command = $("cmd").value.trim();
+      if (!command || !selected) return;
+      $("detail-error").textContent = "";
+      try {
+        await api(`/api/instances/${selected}/command`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ command }),
+        });
+        $("cmd").value = "";
+      } catch (err) {
+        $("detail-error").textContent = String(err.message || err);
+      }
+    };
+
+    async function boot() {
+      try {
+        await api("/api/session");
+        showApp();
+        await refreshInstances();
+      } catch {
+        showLogin();
+      }
+      pollTimer = setInterval(() => {
+        if ($("app").classList.contains("hidden")) return;
+        refreshInstances().catch(() => undefined);
+        refreshDetail().catch(() => undefined);
+      }, 2000);
+    }
+    boot();
+  </script>
+</body>
+</html>
