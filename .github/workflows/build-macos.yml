@@ -10,15 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            name: macos-arm64
-          - target: x86_64-apple-darwin
-            name: macos-x64
+  macos-arm64:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +24,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -42,13 +34,16 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build Tauri app
+      - name: Build Tauri app (Apple Silicon)
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI: true
+          # Faster CI linking; local/release profile in Cargo.toml stays optimized.
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
         with:
-          args: --target ${{ matrix.target }}
+          args: --target aarch64-apple-darwin
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: MC Server Manager ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
           releaseDraft: true
@@ -58,11 +53,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="src-tauri/target/${{ matrix.target }}/release/bundle/macos/MC Server Manager.app"
-          OUT="src-tauri/target/${{ matrix.target }}/release/bundle/macos/MC-Server-Manager-${{ matrix.name }}.app.zip"
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/MC Server Manager.app"
+          OUT="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/MC-Server-Manager-macos-arm64.app.zip"
           ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT"
-          # Helpful note for Gatekeeper quarantine after download
-          cat > "src-tauri/target/${{ matrix.target }}/release/bundle/macos/OPEN-ON-MAC.txt" <<'EOF'
+          cat > "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/OPEN-ON-MAC.txt" <<'EOF'
           If macOS says the app is damaged:
             xattr -cr "/Applications/MC Server Manager.app"
           Then open it again (or right-click → Open).
@@ -72,9 +66,9 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: macos-arm64
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.zip
-            src-tauri/target/${{ matrix.target }}/release/bundle/macos/OPEN-ON-MAC.txt
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.zip
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/OPEN-ON-MAC.txt
           if-no-files-found: warn
