@@ -46,7 +46,6 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Ad-hoc signing so Apple Silicon downloads are not flagged as damaged.
           CI: true
         with:
           args: --target ${{ matrix.target }}
@@ -54,7 +53,21 @@ jobs:
           releaseName: MC Server Manager ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
           releaseDraft: true
           prerelease: false
-          includeUpdaterJson: false
+
+      - name: Package .app as zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="src-tauri/target/${{ matrix.target }}/release/bundle/macos/MC Server Manager.app"
+          OUT="src-tauri/target/${{ matrix.target }}/release/bundle/macos/MC-Server-Manager-${{ matrix.name }}.app.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT"
+          # Helpful note for Gatekeeper quarantine after download
+          cat > "src-tauri/target/${{ matrix.target }}/release/bundle/macos/OPEN-ON-MAC.txt" <<'EOF'
+          If macOS says the app is damaged:
+            xattr -cr "/Applications/MC Server Manager.app"
+          Then open it again (or right-click → Open).
+          Prefer the .dmg when possible.
+          EOF
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -62,5 +75,6 @@ jobs:
           name: ${{ matrix.name }}
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.zip
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/OPEN-ON-MAC.txt
           if-no-files-found: warn
