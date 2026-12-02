@@ -2,7 +2,7 @@ use crate::instance_store;
 use crate::models::{CreateInstanceRequest, ImportInstanceRequest, LaunchSettingsUpdate, ServerType};
 use crate::runtime_stats::RuntimeStats;
 use crate::server_process::{self, ConsoleLine, ProcessManager};
-use axum::extract::{Multipart, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -185,6 +185,8 @@ impl RemoteAccess {
                 .route("/api/running", get(running))
                 .route("/api/servers-root", get(servers_root))
                 .fallback(spa)
+                // Default Axum limit is 2 MB; mods / world files need much more.
+                .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
                 .with_state(state);
             let _ = axum::serve(listener, router)
                 .with_graceful_shutdown(async move {

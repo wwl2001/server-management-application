@@ -22,12 +22,29 @@ export interface LogPage {
 }
 
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: "same-origin", ...init });
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin", ...init });
+  } catch {
+    throw new Error(
+      "無法連線到伺服器。請確認桌面程式仍在執行、遠端已開啟，並重新整理頁面。",
+    );
+  }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (!res.ok) throw new Error(text || res.statusText);
+      throw new Error("伺服器回應格式錯誤");
+    }
+  }
   if (!res.ok) {
     const message =
-      data && typeof data === "object" && "error" in data ? String(data.error) : text || res.statusText;
+      data && typeof data === "object" && data !== null && "error" in data
+        ? String((data as { error: unknown }).error)
+        : text || res.statusText;
     throw new Error(message);
   }
   return data as T;
